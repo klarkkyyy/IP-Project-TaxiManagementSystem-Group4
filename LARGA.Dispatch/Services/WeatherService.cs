@@ -20,9 +20,9 @@ public class WeatherService
     public WeatherService(HttpClient http, IConfiguration config)
     {
         _http = http;
-        // Defaults to Manila; override with Weather:Latitude / Weather:Longitude.
-        _lat = config["Weather:Latitude"] ?? "14.5995";
-        _lon = config["Weather:Longitude"] ?? "120.9842";
+        // Defaults to Cebu City; override with Weather:Latitude / Weather:Longitude.
+        _lat = config["Weather:Latitude"] ?? "10.3157";
+        _lon = config["Weather:Longitude"] ?? "123.8854";
     }
 
     public async Task<WeatherSnapshot?> GetCurrentAsync(CancellationToken ct = default)

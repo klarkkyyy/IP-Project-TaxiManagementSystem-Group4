@@ -37,7 +37,10 @@ public class GeocodingService(HttpClient http)
     /// <summary>Finds a place by name so the map can jump to it. Returns null if nothing matches.</summary>
     public async Task<GeoResult?> FindAsync(string query)
     {
-        string url = Invariant($"search?q={Uri.EscapeDataString(query)}&format=json&limit=1&countrycodes=ph");
+        // viewbox (lon1,lat1,lon2,lat2) around Metro Cebu ranks Cebu matches first,
+        // but places elsewhere in the Philippines can still be found.
+        string url = Invariant($"search?q={Uri.EscapeDataString(query)}&format=json&limit=1&countrycodes=ph") +
+                     "&viewbox=123.70,10.50,124.05,10.15";
         List<SearchItem>? items = await http.GetFromJsonAsync<List<SearchItem>>(url);
         SearchItem? first = items?.FirstOrDefault();
         if (first is null) return null;

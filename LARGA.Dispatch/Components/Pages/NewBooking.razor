@@ -214,15 +214,15 @@
         await db.SaveChangesAsync();
         _saved = _draft;
 
-        _emailStatus = "No passenger email entered, so no confirmation was sent.";
-        if (!string.IsNullOrWhiteSpace(_saved.PassengerEmail))
+        if (string.IsNullOrWhiteSpace(_saved.PassengerEmail))
         {
-            _emailStatus = await Email.SendAsync(_saved.PassengerEmail, $"Taxi booking #{_saved.Id} received",
-                $"Hello {_saved.PassengerName},\n\nYour taxi booking has been received.\n\n" +
-                $"Pickup: {_saved.PickupAddress}\nDrop-off: {_saved.DropoffAddress}\n" +
-                $"Distance: {_saved.DistanceKm} km (about {_saved.DurationMin} min)\n" +
-                $"Estimated fare: PHP {_saved.Fare:N0} {_saved.FareNote}\n\n" +
-                "A driver will be assigned shortly. - LARGA Dispatch");
+            _emailStatus = "No passenger email entered, so no confirmation was sent.";
+        }
+        else
+        {
+            // Shown while the email is being sent (the page re-renders during the await).
+            _emailStatus = $"Sending confirmation email to {_saved.PassengerEmail}...";
+            _emailStatus = await Email.SendAsync(_saved.PassengerEmail, EmailTemplates.BookingReceived(_saved));
         }
 
         _draft = null;

@@ -11,8 +11,11 @@ namespace LARGA.Dispatch.Services;
 public class EmailService(IConfiguration config, ILogger<EmailService> logger)
 {
     /// <summary>Returns a short status message that the UI can show to the dispatcher.</summary>
-    public async Task<string> SendAsync(string to, string subject, string body)
+    public async Task<string> SendAsync(string to, EmailContent email)
     {
+        string subject = email.Subject;
+        string body = email.Text;
+
         string? username = config["Email:Username"];
         string? password = config["Email:Password"];
 
@@ -32,8 +35,13 @@ public class EmailService(IConfiguration config, ILogger<EmailService> logger)
             using MailMessage message = new(new MailAddress(username, "LARGA Dispatch"), new MailAddress(to))
             {
                 Subject = subject,
-                Body = body
+                Body = body // plain-text version for mail apps that do not show HTML
             };
+            // HTML version; mail apps that can show it pick it over the plain text.
+            message.AlternateViews.Add(AlternateView.CreateAlternateViewFromString(
+                email.Html, System.Text.Encoding.UTF8, "text/html"));
+            message.BodyEncoding = System.Text.Encoding.UTF8;
+            message.SubjectEncoding = System.Text.Encoding.UTF8;
             await client.SendMailAsync(message);
             return $"Email sent to {to}.";
         }
