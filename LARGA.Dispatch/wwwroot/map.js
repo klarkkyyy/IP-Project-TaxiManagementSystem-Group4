@@ -14,7 +14,7 @@ window.larga = {
         if (this.maps[elementId]) {
             this.maps[elementId].remove();
         }
-        const map = L.map(elementId).setView([14.5995, 120.9842], 12); // Manila
+        const map = L.map(elementId).setView([10.3157, 123.8854], 12); // Cebu City
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
             maxZoom: 19,
             attribution: "&copy; OpenStreetMap contributors"

@@ -112,10 +112,10 @@
         _message = $"Trip #{trip.Id} assigned to {driver.Name}.";
         if (!string.IsNullOrWhiteSpace(trip.PassengerEmail))
         {
-            string result = await Email.SendAsync(trip.PassengerEmail, $"Your taxi is on the way (booking #{trip.Id})",
-                $"Hello {trip.PassengerName},\n\nDriver: {driver.Name} ({driver.Phone})\n" +
-                $"Taxi: {driver.TaxiModel}, plate {driver.PlateNumber}\n\nPickup: {trip.PickupAddress}\n\n- LARGA Dispatch");
-            _message += " " + result;
+            _message += $" Sending email to {trip.PassengerEmail}...";
+            StateHasChanged();
+            string result = await Email.SendAsync(trip.PassengerEmail, EmailTemplates.DriverAssigned(trip, driver));
+            _message = $"Trip #{trip.Id} assigned to {driver.Name}. {result}";
         }
 
         await LoadAsync();
