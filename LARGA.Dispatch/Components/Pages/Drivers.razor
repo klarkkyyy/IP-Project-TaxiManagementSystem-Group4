@@ -1,21 +1,39 @@
 @page "/drivers"
 @inject IDbContextFactory<AppDb> DbFactory
+@inject DriverAvailabilityService Availability
+@inject HttpClient Http
+@inject NavigationManager Navigation
 
 <PageTitle>Drivers</PageTitle>
 
 <h2 class="page-title">Drivers</h2>
 <p class="page-sub">Drivers and the taxis they drive. Drivers do not log in.</p>
 
+@if (_message is not null)
+{
+    <div class="alert alert-danger">@_message</div>
+}
+
 <div class="row g-3">
     <div class="col-lg-8">
         <div class="card"><div class="card-body table-responsive">
             <table class="table">
-                <thead><tr><th>Name</th><th>Phone</th><th>Plate</th><th>Taxi</th><th></th></tr></thead>
+                <thead><tr><th>Name</th><th>Phone</th><th>Plate</th><th>Taxi</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                 @foreach (Driver d in _drivers)
                 {
                     <tr>
                         <td>@d.Name</td><td>@d.Phone</td><td>@d.PlateNumber</td><td>@d.TaxiModel</td>
+                        <td>
+                            @if (_busyDriverIds.Contains(d.Id))
+                            {
+                                <span class="badge bg-danger">Busy</span>
+                            }
+                            else
+                            {
+                                <span class="badge bg-success">Available</span>
+                            }
+                        </td>
                         <td><button class="btn btn-sm btn-outline-danger" @onclick="() => DeleteAsync(d)"><Icon Name="trash" /> Delete</button></td>
                     </tr>
                 }
@@ -38,7 +56,9 @@
 
 @code {
     private List<Driver> _drivers = new();
+    private HashSet<int> _busyDriverIds = new();
     private Driver _new = new();
+    private string? _message;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -46,6 +66,7 @@
     {
         await using AppDb db = await DbFactory.CreateDbContextAsync();
         _drivers = await db.Drivers.OrderBy(d => d.Name).ToListAsync();
+        _busyDriverIds = await Availability.GetBusyDriverIdsAsync(db);
     }
 
     private async Task AddAsync()
@@ -61,9 +82,15 @@
 
     private async Task DeleteAsync(Driver driver)
     {
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        db.Drivers.Remove(driver);
-        await db.SaveChangesAsync();
+        using HttpResponseMessage response = await Http.DeleteAsync(
+            $"{Navigation.BaseUri}api/drivers/{driver.Id}");
+        if (!response.IsSuccessStatusCode)
+        {
+            _message = await response.Content.ReadAsStringAsync();
+            return;
+        }
+
+        _message = null;
         await LoadAsync();
     }
 }
