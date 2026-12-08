@@ -1,3 +1,4 @@
+
 using LARGA.Dispatch.Components;
 using LARGA.Dispatch.Data;
 using LARGA.Dispatch.Services;
@@ -26,21 +27,25 @@ builder.Services.AddHttpClient<GeocodingService>(c =>
     c.BaseAddress = new Uri("https://nominatim.openstreetmap.org/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
+
 builder.Services.AddHttpClient<RoutingService>(c =>
 {
     c.BaseAddress = new Uri("https://router.project-osrm.org/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
+
 builder.Services.AddHttpClient<WeatherService>(c =>
 {
     c.BaseAddress = new Uri("https://api.open-meteo.com/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
+
 builder.Services.AddHttpClient<HolidayService>(c =>
 {
     c.BaseAddress = new Uri("https://date.nager.at/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
+
 builder.Services.AddSingleton<EmailService>();
 
 var app = builder.Build();
@@ -57,9 +62,11 @@ app.UseHttpsRedirection();
 app.UseAntiforgery();
 
 app.MapStaticAssets();
+
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
+// API: Assign a driver to a trip
 app.MapPost("/api/trips/{tripId:int}/assign", async (
     int tripId,
     int driverId,
@@ -67,6 +74,7 @@ app.MapPost("/api/trips/{tripId:int}/assign", async (
     DriverAvailabilityService availability) =>
 {
     await using AppDb db = await dbFactory.CreateDbContextAsync();
+
     try
     {
         await availability.AssignAsync(db, tripId, driverId);
@@ -90,12 +98,14 @@ app.MapPost("/api/trips/{tripId:int}/assign", async (
     }
 });
 
+// API: Delete a driver
 app.MapDelete("/api/drivers/{driverId:int}", async (
     int driverId,
     IDbContextFactory<AppDb> dbFactory,
     DriverAvailabilityService availability) =>
 {
     await using AppDb db = await dbFactory.CreateDbContextAsync();
+
     try
     {
         await availability.DeleteAsync(db, driverId);
@@ -111,6 +121,9 @@ app.MapDelete("/api/drivers/{driverId:int}", async (
     }
 });
 
+// Our own API: taxi model suggestions
+app.MapGet("/api/vehicles", (string? q) => VehicleCatalog.Search(q));
+
 app.Run();
 
-public partial class Program;
+public partial class Program { }
