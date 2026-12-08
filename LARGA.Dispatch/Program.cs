@@ -39,6 +39,7 @@ builder.Services.AddHttpClient<HolidayService>(c =>
     c.BaseAddress = new Uri("https://date.nager.at/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
+
 builder.Services.AddSingleton<EmailService>();
 
 var app = builder.Build();
@@ -57,5 +58,8 @@ app.UseAntiforgery();
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
+
+// Our own API: taxi model suggestions
+app.MapGet("/api/vehicles", (string? q) => VehicleCatalog.Search(q));
 
 app.Run();

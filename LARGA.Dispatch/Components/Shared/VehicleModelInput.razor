@@ -1,0 +1,31 @@
+@inject IHttpClientFactory HttpFactory
+@inject NavigationManager Nav
+
+<input class="form-control" list="vehicle-models" autocomplete="off"
+       placeholder="e.g. Toyota Vios"
+       value="@Value" @oninput="OnInput" />
+
+<datalist id="vehicle-models">
+    @foreach (var model in _suggestions)
+    {
+        <option value="@model"></option>
+    }
+</datalist>
+
+@code {
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string?> ValueChanged { get; set; }
+
+    private string[] _suggestions = [];
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        var text = e.Value?.ToString() ?? "";
+        await ValueChanged.InvokeAsync(text);
+
+        // Calls our API in Program.cs
+        var url = Nav.ToAbsoluteUri($"api/vehicles?q={Uri.EscapeDataString(text)}");
+        var client = HttpFactory.CreateClient();
+        _suggestions = await client.GetFromJsonAsync<string[]>(url) ?? [];
+    }
+}
