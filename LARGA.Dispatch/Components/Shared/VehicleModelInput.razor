@@ -23,9 +23,25 @@
         var text = e.Value?.ToString() ?? "";
         await ValueChanged.InvokeAsync(text);
 
-        // Calls our API in Program.cs
-        var url = Nav.ToAbsoluteUri($"api/vehicles?q={Uri.EscapeDataString(text)}");
-        var client = HttpFactory.CreateClient();
-        _suggestions = await client.GetFromJsonAsync<string[]>(url) ?? [];
+        try
+        {
+            // Calls our own API (the /api/vehicles endpoint in Program.cs)
+            var url = Nav.ToAbsoluteUri($"api/vehicles?q={Uri.EscapeDataString(text)}");
+            var client = HttpFactory.CreateClient();
+            var results = await client.GetFromJsonAsync<string[]>(url) ?? [];
+
+            // When typing fast, an older request can finish after a newer one.
+            // Only keep the results that match what is in the box now.
+            if (text == (Value ?? ""))
+            {
+                _suggestions = results;
+            }
+        }
+        catch (Exception ex)
+        {
+            // Suggestions are optional, so a failed call must not crash the page.
+            System.Diagnostics.Debug.WriteLine($"Vehicle suggestions failed: {ex.Message}");
+            _suggestions = [];
+        }
     }
 }

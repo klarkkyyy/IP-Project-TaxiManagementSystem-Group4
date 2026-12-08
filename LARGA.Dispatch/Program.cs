@@ -39,7 +39,6 @@ builder.Services.AddHttpClient<HolidayService>(c =>
     c.BaseAddress = new Uri("https://date.nager.at/");
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
-
 builder.Services.AddSingleton<EmailService>();
 
 var app = builder.Build();
