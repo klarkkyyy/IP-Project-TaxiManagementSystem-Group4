@@ -30,7 +30,9 @@
             <input class="form-control mb-2" placeholder="Name" @bind="_new.Name" />
             <input class="form-control mb-2" placeholder="Phone" @bind="_new.Phone" />
             <input class="form-control mb-2" placeholder="Plate number" @bind="_new.PlateNumber" />
-            <input class="form-control mb-3" placeholder="Taxi model" @bind="_new.TaxiModel" />
+            <div class="mb-3">
+                <VehicleModelInput @bind-Value="_new.TaxiModel" />
+            </div>
             <button class="btn btn-primary" @onclick="AddAsync"><Icon Name="plus" /> Add driver</button>
         </div></div>
     </div>

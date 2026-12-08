@@ -58,4 +58,7 @@ app.MapStaticAssets();
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
+// Our own API: taxi model suggestions
+app.MapGet("/api/vehicles", (string? q) => VehicleCatalog.Search(q));
+
 app.Run();
