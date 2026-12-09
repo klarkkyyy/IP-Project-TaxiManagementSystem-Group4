@@ -180,7 +180,7 @@
 
             WeatherSnapshot? weather = await Weather.GetCurrentAsync();
             string? holiday = await Holidays.GetHolidayNameAsync(PhTime.Now);
-            bool raining = weather?.Condition is "Rain" or "Rain showers" or "Thunderstorm";
+            bool raining = weather?.IsRaining == true;
 
             FareEstimate fare = FareCalculator.Calculate(route.DistanceKm, route.DurationMin, holiday, raining);
 

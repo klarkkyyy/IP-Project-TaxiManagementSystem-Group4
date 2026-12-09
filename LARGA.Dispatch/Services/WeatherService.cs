@@ -4,7 +4,11 @@ using System.Text.Json.Serialization;
 namespace LARGA.Dispatch.Services;
 
 /// <summary>Current weather shown on the dashboard, mapped from the Open-Meteo API response.</summary>
-public record WeatherSnapshot(double TemperatureC, string Condition, double WindKph);
+public record WeatherSnapshot(double TemperatureC, string Condition, double WindKph)
+{
+    /// <summary>True for the conditions that add the rain surcharge to fares.</summary>
+    public bool IsRaining => Condition is "Rain" or "Rain showers" or "Thunderstorm";
+}
 
 /// <summary>
 /// Integration with the Open-Meteo REST API (https://open-meteo.com, free, no API key).
@@ -20,7 +24,6 @@ public class WeatherService
     public WeatherService(HttpClient http, IConfiguration config)
     {
         _http = http;
-        // Defaults to Cebu City; override with Weather:Latitude / Weather:Longitude.
         _lat = config["Weather:Latitude"] ?? "10.3157";
         _lon = config["Weather:Longitude"] ?? "123.8854";
     }
