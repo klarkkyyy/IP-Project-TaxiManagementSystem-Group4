@@ -233,3 +233,92 @@ a, .btn-link { color: var(--accent); }
 
 .blazor-error-boundary { background: #b32121; padding: 1rem; color: white; }
 .blazor-error-boundary::after { content: "An error has occurred."; }
+
+/* ---------- Preloader ---------- */
+.preloader {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: #fff;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    animation: pl-hide 0.4s ease 2.5s forwards;
+}
+
+.pl-center {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 40px;
+}
+
+.pl-text {
+    font-family: 'Anton', 'Arial Narrow', sans-serif;
+    font-style: italic;
+    font-size: clamp(3rem, 8vw, 5.5rem);
+    color: #000;
+}
+
+.pl-dot {
+    display: inline-block;
+    animation: pl-jump 1.2s infinite;
+}
+
+.pl-dot:first-child { margin-left: 8px; }
+.pl-dot:nth-child(2) { animation-delay: 0.2s; }
+.pl-dot:nth-child(3) { animation-delay: 0.4s; }
+
+.pl-car {
+    width: clamp(160px, 22vw, 220px);
+    animation: pl-drive 0.6s ease-in-out infinite alternate;
+}
+
+.pl-wheel { animation: pl-spin 0.8s linear infinite; }
+
+.pl-corner, .pl-pyramid {
+    position: absolute;
+    fill: #d3d3d3;
+}
+
+.pl-corner { top: 0; left: 0; }
+.pl-pyramid { bottom: 24px; left: 26%; }
+
+.pl-stripes {
+    position: absolute;
+    bottom: 0;
+    left: -20px;
+    width: 56%;
+    height: 18px;
+    display: flex;
+    gap: 18px;
+}
+
+.pl-stripes span {
+    background: #3ea6d3;
+    transform: skewX(-15deg);
+}
+
+.pl-stripes span:nth-child(1) { width: 60px; opacity: 0.7; }
+.pl-stripes span:nth-child(2) { width: 78px; opacity: 0.8; }
+.pl-stripes span:nth-child(3) { flex: 1; }
+
+@keyframes pl-jump {
+    0%, 60%, 100% { transform: translateY(0); }
+    30% { transform: translateY(-18px); }
+}
+
+@keyframes pl-drive {
+    from { transform: translateX(-6px); }
+    to { transform: translateX(6px); }
+}
+
+@keyframes pl-spin {
+    to { transform: rotate(360deg); }
+}
+
+@keyframes pl-hide {
+    to { opacity: 0; visibility: hidden; }
+}

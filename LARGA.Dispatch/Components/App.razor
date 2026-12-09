@@ -7,6 +7,7 @@
     <base href="/" />
     <link rel="stylesheet" href="@Assets["lib/bootstrap/dist/css/bootstrap.min.css"]" />
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anton&display=swap" />
     <link rel="stylesheet" href="@Assets["app.css"]" />
     <link rel="stylesheet" href="@Assets["LARGA.Dispatch.styles.css"]" />
     <ImportMap />
@@ -15,6 +16,60 @@
 </head>
 
 <body>
+    <div class="preloader">
+        <svg class="pl-corner" width="100" height="160" viewBox="0 0 100 160">
+            <circle cx="2" cy="4" r="4.5"/><circle cx="2" cy="22" r="4.5"/><circle cx="2" cy="40" r="4.5"/><circle cx="2" cy="58" r="4.5"/><circle cx="2" cy="76" r="4.5"/><circle cx="2" cy="94" r="4.5"/><circle cx="2" cy="112" r="4.5"/><circle cx="2" cy="130" r="4.5"/><circle cx="2" cy="148" r="4.5"/>
+            <circle cx="24" cy="4" r="4.5"/><circle cx="24" cy="22" r="4.5"/><circle cx="24" cy="40" r="4.5"/><circle cx="24" cy="58" r="4.5"/><circle cx="24" cy="76" r="4.5"/><circle cx="24" cy="94" r="4.5"/><circle cx="24" cy="112" r="4.5"/>
+            <circle cx="46" cy="4" r="4.5"/><circle cx="46" cy="22" r="4.5"/><circle cx="46" cy="40" r="4.5"/><circle cx="46" cy="58" r="4.5"/><circle cx="46" cy="76" r="4.5"/>
+            <circle cx="68" cy="4" r="4.5"/><circle cx="68" cy="22" r="4.5"/><circle cx="68" cy="40" r="4.5"/>
+            <circle cx="90" cy="4" r="4.5"/>
+        </svg>
+
+        <div class="pl-center">
+            <div class="pl-text">LOADING<span class="pl-dot">.</span><span class="pl-dot">.</span><span class="pl-dot">.</span></div>
+
+            <svg class="pl-car" viewBox="0 0 220 82">
+                <path fill="#3ea6d3" d="M4 46 Q4 30 24 27 Q60 4 101 4 Q128 4 145 25 Q214 28 214 42 L214 55 Q219 57 217 61 L212 66 L8 66 Q2 64 3 59 L0 57 L0 52 L4 50 Z"/>
+                <path fill="#fff" d="M57 22 Q66 15 81 14 L79 23 L60 24 Z M87 24 Q88 14 97 13 Q120 10 131 23 Z"/>
+                <rect x="77" y="31" width="13" height="3" rx="1.5" fill="#fff"/>
+                <g transform="translate(45 58)">
+                    <circle r="20" fill="#3ea6d3" stroke="#fff" stroke-width="3"/>
+                    <circle r="14" fill="none" stroke="#fff" stroke-width="2"/>
+                    <g class="pl-wheel">
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(0)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(72)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(144)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(216)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(288)"/>
+                        <circle r="4" fill="#fff"/>
+                    </g>
+                </g>
+                <g transform="translate(178 58)">
+                    <circle r="20" fill="#3ea6d3" stroke="#fff" stroke-width="3"/>
+                    <circle r="14" fill="none" stroke="#fff" stroke-width="2"/>
+                    <g class="pl-wheel">
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(0)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(72)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(144)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(216)"/>
+                        <rect x="-2.5" y="-14" width="5" height="12" fill="#fff" transform="rotate(288)"/>
+                        <circle r="4" fill="#fff"/>
+                    </g>
+                </g>
+            </svg>
+        </div>
+
+        <svg class="pl-pyramid" width="100" height="100" viewBox="0 0 100 100">
+            <circle cx="5" cy="95" r="4.5"/><circle cx="5" cy="77" r="4.5"/>
+            <circle cx="27" cy="95" r="4.5"/><circle cx="27" cy="77" r="4.5"/><circle cx="27" cy="59" r="4.5"/><circle cx="27" cy="41" r="4.5"/>
+            <circle cx="49" cy="95" r="4.5"/><circle cx="49" cy="77" r="4.5"/><circle cx="49" cy="59" r="4.5"/><circle cx="49" cy="41" r="4.5"/><circle cx="49" cy="23" r="4.5"/><circle cx="49" cy="5" r="4.5"/>
+            <circle cx="71" cy="95" r="4.5"/><circle cx="71" cy="77" r="4.5"/><circle cx="71" cy="59" r="4.5"/><circle cx="71" cy="41" r="4.5"/>
+            <circle cx="93" cy="95" r="4.5"/><circle cx="93" cy="77" r="4.5"/>
+        </svg>
+
+        <div class="pl-stripes"><span></span><span></span><span></span></div>
+    </div>
+
     <Routes @rendermode="InteractiveServer" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
     <script src="map.js"></script>
