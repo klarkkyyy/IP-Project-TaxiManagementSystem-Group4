@@ -1,6 +1,9 @@
 @page "/trips"
 @inject IDbContextFactory<AppDb> DbFactory
 @inject EmailService Email
+@inject DriverAvailabilityService Availability
+@inject HttpClient Http
+@inject NavigationManager Navigation
 
 <PageTitle>Trips</PageTitle>
 
@@ -9,7 +12,7 @@
 
 @if (_message is not null)
 {
-    <div class="alert alert-info">@_message</div>
+    <div class="@(_isError ? "alert alert-danger" : "alert alert-info")">@_message</div>
 }
 
 <div class="card"><div class="card-body table-responsive">
@@ -38,8 +41,15 @@
                     <td>
                         @if (t.Status == TripStatus.Pending)
                         {
-                            <select class="form-select form-select-sm" @bind="_selectedDriver[t.Id]">
-                                <option value="0">Choose driver...</option>
+                            <select class="form-select form-select-sm" @bind="_selectedDriver[t.Id]" disabled="@(_drivers.Count == 0)">
+                                @if (_drivers.Count == 0)
+                                {
+                                    <option value="0">No available drivers</option>
+                                }
+                                else
+                                {
+                                    <option value="0">Choose driver...</option>
+                                }
                                 @foreach (Driver d in _drivers)
                                 {
                                     <option value="@d.Id">@d.Name (@d.PlateNumber)</option>
@@ -54,7 +64,7 @@
                     <td class="text-nowrap">
                         @if (t.Status == TripStatus.Pending)
                         {
-                            <button class="btn btn-sm btn-primary" @onclick="() => AssignAsync(t)"><Icon Name="check" /> Assign</button>
+                            <button class="btn btn-sm btn-primary" disabled="@(_drivers.Count == 0)" @onclick="() => AssignAsync(t)"><Icon Name="check" /> Assign</button>
                         }
                         @if (t.Status == TripStatus.Assigned)
                         {
@@ -77,6 +87,7 @@
     private List<Driver> _drivers = new();
     private readonly Dictionary<int, int> _selectedDriver = new();
     private string? _message;
+    private bool _isError;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
@@ -85,7 +96,7 @@
         await using AppDb db = await DbFactory.CreateDbContextAsync();
         _trips = await db.Trips.Include(t => t.Driver).ToListAsync();
         _trips = _trips.OrderByDescending(t => t.CreatedAt).ToList();
-        _drivers = await db.Drivers.OrderBy(d => d.Name).ToListAsync();
+        _drivers = await Availability.GetAvailableDriversAsync(db);
         foreach (Trip t in _trips)
         {
             _selectedDriver.TryAdd(t.Id, 0);
@@ -98,17 +109,25 @@
         if (driverId == 0)
         {
             _message = "Choose a driver first.";
+            _isError = true;
             return;
         }
 
-        Driver driver = _drivers.First(d => d.Id == driverId);
+        using HttpResponseMessage response = await Http.PostAsync(
+            $"{Navigation.BaseUri}api/trips/{trip.Id}/assign?driverId={driverId}",
+            null);
+        if (!response.IsSuccessStatusCode)
+        {
+            _message = await response.Content.ReadAsStringAsync();
+            _isError = true;
+            await LoadAsync();
+            return;
+        }
 
         await using AppDb db = await DbFactory.CreateDbContextAsync();
-        Trip saved = await db.Trips.FirstAsync(t => t.Id == trip.Id);
-        saved.DriverId = driverId;
-        saved.Status = TripStatus.Assigned;
-        await db.SaveChangesAsync();
+        Driver driver = await db.Drivers.FirstAsync(d => d.Id == driverId);
 
+        _isError = false;
         _message = $"Trip #{trip.Id} assigned to {driver.Name}.";
         if (!string.IsNullOrWhiteSpace(trip.PassengerEmail))
         {
