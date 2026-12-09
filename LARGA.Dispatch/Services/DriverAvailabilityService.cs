@@ -95,6 +95,13 @@ public class DriverAvailabilityService
             throw new DriverBusyException("Cannot delete a driver with an active trip.");
         }
 
+        // Completed and cancelled trips still point to the driver, and the database
+        // does not allow removing a driver that trips refer to. Keep the trip history.
+        if (await db.Trips.AnyAsync(t => t.DriverId == driverId))
+        {
+            throw new DriverHasTripHistoryException();
+        }
+
         db.Drivers.Remove(driver);
         await db.SaveChangesAsync();
         await transaction.CommitAsync();
@@ -104,6 +111,8 @@ public class DriverAvailabilityService
 public class TripNotFoundException : Exception;
 public class DriverNotFoundException : Exception;
 public class InvalidTripStatusException : Exception;
+public class DriverHasTripHistoryException()
+    : Exception("Cannot delete a driver who has trip history. Their past trips would lose their driver.");
 public class DriverBusyException : Exception
 {
     public DriverBusyException() : base("Driver already has an active trip.") { }

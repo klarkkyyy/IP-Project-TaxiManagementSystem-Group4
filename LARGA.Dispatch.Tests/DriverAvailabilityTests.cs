@@ -81,6 +81,34 @@ public class DriverAvailabilityTests
         await Assert.ThrowsAsync<DriverBusyException>(
             () => availability.DeleteAsync(test.Db, driver.Id));
     }
+
+    [Fact]
+    public async Task DeletingDriverWithTripHistoryIsBlocked()
+    {
+        await using TestDatabase test = await TestDatabase.CreateAsync();
+        Driver driver = test.Db.Drivers.Single();
+        Trip trip = test.Db.Trips.First();
+        DriverAvailabilityService availability = new();
+        await availability.AssignAsync(test.Db, trip.Id, driver.Id);
+        trip.Status = TripStatus.Completed;
+        await test.Db.SaveChangesAsync();
+
+        await Assert.ThrowsAsync<DriverHasTripHistoryException>(
+            () => availability.DeleteAsync(test.Db, driver.Id));
+        Assert.True(await test.Db.Drivers.AnyAsync(d => d.Id == driver.Id));
+    }
+
+    [Fact]
+    public async Task DeletingDriverWithoutTripsSucceeds()
+    {
+        await using TestDatabase test = await TestDatabase.CreateAsync();
+        Driver driver = test.Db.Drivers.Single();
+        DriverAvailabilityService availability = new();
+
+        await availability.DeleteAsync(test.Db, driver.Id);
+
+        Assert.False(await test.Db.Drivers.AnyAsync());
+    }
 }
 
 internal sealed class TestDatabase : IAsyncDisposable

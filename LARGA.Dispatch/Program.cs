@@ -1,4 +1,3 @@
-
 using LARGA.Dispatch.Components;
 using LARGA.Dispatch.Data;
 using LARGA.Dispatch.Services;
@@ -82,19 +81,19 @@ app.MapPost("/api/trips/{tripId:int}/assign", async (
     }
     catch (TripNotFoundException)
     {
-        return Results.NotFound("Trip not found.");
+        return Results.Text("Trip not found.", statusCode: StatusCodes.Status404NotFound);
     }
     catch (DriverNotFoundException)
     {
-        return Results.NotFound("Driver not found.");
+        return Results.Text("Driver not found.", statusCode: StatusCodes.Status404NotFound);
     }
     catch (InvalidTripStatusException)
     {
-        return Results.Conflict("Trip cannot be assigned in its current status.");
+        return Results.Text("Trip cannot be assigned in its current status.", statusCode: StatusCodes.Status409Conflict);
     }
     catch (DriverBusyException ex)
     {
-        return Results.Conflict(ex.Message);
+        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
     }
 });
 
@@ -113,11 +112,15 @@ app.MapDelete("/api/drivers/{driverId:int}", async (
     }
     catch (DriverNotFoundException)
     {
-        return Results.NotFound("Driver not found.");
+        return Results.Text("Driver not found.", statusCode: StatusCodes.Status404NotFound);
     }
     catch (DriverBusyException ex)
     {
-        return Results.Conflict(ex.Message);
+        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
+    }
+    catch (DriverHasTripHistoryException ex)
+    {
+        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
     }
 });
 
