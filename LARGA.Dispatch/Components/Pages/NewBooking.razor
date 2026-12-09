@@ -101,6 +101,7 @@
     private string? _error, _emailStatus;
     private bool _busy;
     private Trip? _draft, _saved;
+    private RouteResult? _route; // OSRM road route between the current pins
     private DotNetObjectReference<NewBooking>? _self;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -135,6 +136,34 @@
             _dropoff = point;
         }
 
+        _route = null; // a pin moved, so the old route no longer applies
+        StateHasChanged();
+
+        if (_pickup is not null && _dropoff is not null)
+        {
+            await ShowRouteAsync();
+        }
+    }
+
+    // OSRM routing: get the fastest road route between the pins and draw it on the map.
+    private async Task ShowRouteAsync()
+    {
+        try
+        {
+            _route = await Routing.GetRouteAsync(_pickup!, _dropoff!);
+            if (_route is null)
+            {
+                _error = "No driving route found between those two pins.";
+            }
+            else
+            {
+                await JS.InvokeVoidAsync("larga.drawRoute", MapId, _route.Path);
+            }
+        }
+        catch (Exception ex)
+        {
+            _error = $"Could not get the route: {ex.Message}";
+        }
         StateHasChanged();
     }
 
@@ -175,8 +204,14 @@
         _busy = true;
         try
         {
-            RouteResult? route = await Routing.GetRouteAsync(_pickup!, _dropoff!);
+            // Reuse the route already drawn on the map; fetch it only if that call failed.
+            RouteResult? route = _route ?? await Routing.GetRouteAsync(_pickup!, _dropoff!);
             if (route is null) { _error = "No driving route found between those two pins."; return; }
+            if (_route is null)
+            {
+                _route = route;
+                await JS.InvokeVoidAsync("larga.drawRoute", MapId, route.Path);
+            }
 
             WeatherSnapshot? weather = await Weather.GetCurrentAsync();
             string? holiday = await Holidays.GetHolidayNameAsync(PhTime.Now);

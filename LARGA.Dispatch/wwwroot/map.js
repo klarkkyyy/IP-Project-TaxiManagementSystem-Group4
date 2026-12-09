@@ -31,7 +31,8 @@ window.larga = {
         map.on("click", e => dotNetRef.invokeMethodAsync("OnMapClicked", e.latlng.lat, e.latlng.lng));
     },
 
-    // kind is "pickup" or "dropoff"; the line between the two pins is redrawn each time.
+    // kind is "pickup" or "dropoff". Moving a pin clears the old route; the new road route
+    // is drawn by drawRoute once OSRM has returned it.
     setPin: function (elementId, kind, lat, lng) {
         const map = this.maps[elementId];
         if (!map) return;
@@ -49,11 +50,20 @@ window.larga = {
             this.line = null;
         }
         if (this.pins.pickup && this.pins.dropoff) {
-            const a = this.pins.pickup.getLatLng();
-            const b = this.pins.dropoff.getLatLng();
-            this.line = L.polyline([a, b], { color: "#019bcf", weight: 4, dashArray: "8 8" }).addTo(map);
-            map.fitBounds([a, b], { padding: [60, 60], maxZoom: 15 });
+            map.fitBounds([this.pins.pickup.getLatLng(), this.pins.dropoff.getLatLng()], { padding: [60, 60], maxZoom: 15 });
         }
+    },
+
+    // Draws the driving route returned by OSRM: path is [[lat, lng], ...] following the roads.
+    drawRoute: function (elementId, path) {
+        const map = this.maps[elementId];
+        if (!map || !path || path.length < 2) return;
+
+        if (this.line) {
+            this.line.remove();
+        }
+        this.line = L.polyline(path, { color: "#019bcf", weight: 5, opacity: 0.85 }).addTo(map);
+        map.fitBounds(this.line.getBounds(), { padding: [60, 60], maxZoom: 16 });
     },
 
     flyTo: function (elementId, lat, lng) {
