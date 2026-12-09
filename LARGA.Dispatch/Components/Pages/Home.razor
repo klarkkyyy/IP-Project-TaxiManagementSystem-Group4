@@ -31,7 +31,7 @@
     <div class="col-6 col-lg-3">
         <div class="card stat-card"><div class="card-body">
             <div class="stat-icon"><Icon Name="wallet" /></div>
-            <div><div class="stat-value">₱@_revenueToday.ToString("N0")</div><div class="stat-label">Completed today</div></div>
+            <div><div class="stat-value">₱@_revenueToday.ToString("N0")</div><div class="stat-label">Revenue today</div></div>
         </div></div>
     </div>
 </div>
@@ -124,6 +124,8 @@
         _tripsToday = todays.Count;
         _pending = trips.Count(t => t.Status == TripStatus.Pending);
         _active = trips.Count(t => t.Status == TripStatus.Assigned);
+        // Revenue = fares of today's bookings that are completed. Trips have no completion
+        // time yet, so a trip booked yesterday and completed today is not counted.
         _revenueToday = todays.Where(t => t.Status == TripStatus.Completed).Sum(t => t.Fare);
         _openTrips = trips.Where(t => t.Status is TripStatus.Pending or TripStatus.Assigned).ToList();
     }
