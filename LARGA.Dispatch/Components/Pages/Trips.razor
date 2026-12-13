@@ -1,9 +1,5 @@
 @page "/trips"
-@inject IDbContextFactory<AppDb> DbFactory
-@inject EmailService Email
-@inject DriverAvailabilityService Availability
-@inject HttpClient Http
-@inject NavigationManager Navigation
+@inject DispatchApiClient Api
 
 <PageTitle>Trips</PageTitle>
 
@@ -50,7 +46,7 @@
                                 {
                                     <option value="0">Choose driver...</option>
                                 }
-                                @foreach (Driver d in _drivers)
+                                @foreach (DriverInfo d in _drivers)
                                 {
                                     <option value="@d.Id">@d.Name (@d.PlateNumber)</option>
                                 }
@@ -64,15 +60,15 @@
                     <td class="text-nowrap">
                         @if (t.Status == TripStatus.Pending)
                         {
-                            <button class="btn btn-sm btn-primary" disabled="@(_drivers.Count == 0)" @onclick="() => AssignAsync(t)"><Icon Name="check" /> Assign</button>
+                            <button class="btn btn-sm btn-primary" disabled="@(_busy || _drivers.Count == 0)" @onclick="() => AssignAsync(t)"><Icon Name="check" /> Assign</button>
                         }
                         @if (t.Status == TripStatus.Assigned)
                         {
-                            <button class="btn btn-sm btn-success" @onclick="() => SetStatusAsync(t, TripStatus.Completed)"><Icon Name="check" /> Complete</button>
+                            <button class="btn btn-sm btn-success" disabled="@_busy" @onclick="() => CompleteAsync(t)"><Icon Name="check" /> Complete</button>
                         }
                         @if (t.Status is TripStatus.Pending or TripStatus.Assigned)
                         {
-                            <button class="btn btn-sm btn-outline-secondary" @onclick="() => SetStatusAsync(t, TripStatus.Cancelled)"><Icon Name="x" /> Cancel</button>
+                            <button class="btn btn-sm btn-outline-secondary" disabled="@_busy" @onclick="() => CancelAsync(t)"><Icon Name="x" /> Cancel</button>
                         }
                     </td>
                 </tr>
@@ -84,23 +80,29 @@
 
 @code {
     private List<Trip> _trips = new();
-    private List<Driver> _drivers = new();
+    private List<DriverInfo> _drivers = new(); // only the drivers who are free
     private readonly Dictionary<int, int> _selectedDriver = new();
     private string? _message;
-    private bool _isError;
+    private bool _isError, _busy;
 
     protected override async Task OnInitializedAsync() => await LoadAsync();
 
     private async Task LoadAsync()
     {
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        _trips = await db.Trips.Include(t => t.Driver).ToListAsync();
-        _trips = _trips.OrderByDescending(t => t.CreatedAt).ToList();
-        _drivers = await Availability.GetAvailableDriversAsync(db);
-        foreach (Trip t in _trips)
+        ApiResult<List<Trip>> trips = await Api.GetTripsAsync();
+        ApiResult<List<DriverInfo>> drivers = await Api.GetDriversAsync();
+        if ((trips.Error ?? drivers.Error) is string error)
+        {
+            ShowMessage(error, isError: true);
+            return;
+        }
+
+        foreach (Trip t in trips.Value!)
         {
             _selectedDriver.TryAdd(t.Id, 0);
         }
+        _trips = trips.Value!;
+        _drivers = drivers.Value!.Where(d => !d.IsBusy).ToList();
     }
 
     private async Task AssignAsync(Trip trip)
@@ -108,46 +110,40 @@
         int driverId = _selectedDriver[trip.Id];
         if (driverId == 0)
         {
-            _message = "Choose a driver first.";
-            _isError = true;
+            ShowMessage("Choose a driver first.", isError: true);
             return;
         }
 
-        using HttpResponseMessage response = await Http.PostAsync(
-            $"{Navigation.BaseUri}api/trips/{trip.Id}/assign?driverId={driverId}",
-            null);
-        if (!response.IsSuccessStatusCode)
+        // Shown while the request runs; the API also emails the passenger, which takes a moment.
+        ShowMessage($"Assigning a driver to trip #{trip.Id}...");
+        await RunAsync(async () =>
         {
-            _message = await response.Content.ReadAsStringAsync();
-            _isError = true;
-            await LoadAsync();
-            return;
-        }
-
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        Driver driver = await db.Drivers.FirstAsync(d => d.Id == driverId);
-
-        _isError = false;
-        _message = $"Trip #{trip.Id} assigned to {driver.Name}.";
-        if (!string.IsNullOrWhiteSpace(trip.PassengerEmail))
-        {
-            _message += $" Sending email to {trip.PassengerEmail}...";
-            StateHasChanged();
-            string result = await Email.SendAsync(trip.PassengerEmail, EmailTemplates.DriverAssigned(trip, driver));
-            _message = $"Trip #{trip.Id} assigned to {driver.Name}. {result}";
-        }
-
-        await LoadAsync();
+            ApiResult<TripResult> result = await Api.AssignDriverAsync(trip.Id, driverId);
+            return (result.Error, $"Trip #{trip.Id} assigned to {result.Value?.Trip.Driver?.Name}. {result.Value?.EmailStatus}");
+        });
     }
 
-    private async Task SetStatusAsync(Trip trip, TripStatus status)
+    private Task CompleteAsync(Trip trip) => RunAsync(async () =>
+        ((await Api.CompleteTripAsync(trip.Id)).Error, $"Trip #{trip.Id} marked as Completed."));
+
+    private Task CancelAsync(Trip trip) => RunAsync(async () =>
+        ((await Api.CancelTripAsync(trip.Id)).Error, $"Trip #{trip.Id} marked as Cancelled."));
+
+    // Runs one change at a time, shows its result, then reloads the table.
+    private async Task RunAsync(Func<Task<(string? Error, string Success)>> change)
     {
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        Trip saved = await db.Trips.FirstAsync(t => t.Id == trip.Id);
-        saved.Status = status;
-        await db.SaveChangesAsync();
-        _message = $"Trip #{trip.Id} marked as {status}.";
+        if (_busy) return;
+        _busy = true;
+        (string? error, string success) = await change();
+        ShowMessage(error ?? success, isError: error is not null);
         await LoadAsync();
+        _busy = false;
+    }
+
+    private void ShowMessage(string message, bool isError = false)
+    {
+        _message = message;
+        _isError = isError;
     }
 
     // Geocoded addresses are long; show only the first part in the table.

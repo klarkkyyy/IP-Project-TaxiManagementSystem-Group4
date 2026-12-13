@@ -1,7 +1,9 @@
+using LARGA.Dispatch.Api;
 using LARGA.Dispatch.Components;
 using LARGA.Dispatch.Data;
 using LARGA.Dispatch.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -12,8 +14,11 @@ builder.Services.AddRazorComponents()
     .AddInteractiveServerComponents();
 
 // Local SQLite database (a single file, created automatically on first run).
-builder.Services.AddDbContextFactory<AppDb>(o => o.UseSqlite("Data Source=dispatch.db"));
+builder.Services.AddDbContextFactory<AppDb>((services, o) => o.UseSqlite(
+    services.GetRequiredService<IConfiguration>().GetConnectionString("Dispatch") ?? "Data Source=dispatch.db"));
 builder.Services.AddScoped<DriverAvailabilityService>();
+builder.Services.AddScoped<BookingService>();
+builder.Services.AddScoped<DispatchApiClient>(); // how the pages call our own API
 builder.Services.AddHttpClient();
 
 // External API integrations - each one is a small typed HttpClient service.
@@ -47,6 +52,34 @@ builder.Services.AddHttpClient<HolidayService>(c =>
 
 builder.Services.AddSingleton<EmailService>();
 
+// Report bad requests the same way on every environment (ApiSupport.JsonErrors turns them into JSON).
+builder.Services.Configure<RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
+
+// Swagger: the page at /swagger that lists every endpoint and lets you try it.
+builder.Services.AddEndpointsApiExplorer();
+builder.Services.AddSwaggerGen(o =>
+{
+    o.SwaggerDoc("v1", new OpenApiInfo
+    {
+        Title = "LARGA Dispatch API",
+        Version = "v1",
+        Description = "Taxi dispatch: dashboard, bookings, trips and drivers. Errors are returned as { \"error\": \"message\" }."
+    });
+    o.AddSecurityDefinition("ApiKey", new OpenApiSecurityScheme
+    {
+        Name = ApiSupport.KeyHeader,
+        In = ParameterLocation.Header,
+        Type = SecuritySchemeType.ApiKey,
+        Description = "The API key. Not needed on localhost unless Api:Key is set."
+    });
+    o.AddSecurityRequirement(new OpenApiSecurityRequirement
+    {
+        [new OpenApiSecurityScheme { Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "ApiKey" } }] = []
+    });
+});
+
+builder.Services.AddSiteLogin();
+
 var app = builder.Build();
 
 AppDb.Initialize(app.Services.GetRequiredService<IDbContextFactory<AppDb>>());
@@ -58,74 +91,29 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+app.UseWhen(c => c.Request.Path.StartsWithSegments("/api"), branch => branch.Use(ApiSupport.JsonErrors));
+
+// Before the login check: the API documentation is public, but calling the API needs the key.
+app.UseSwagger();
+app.UseSwaggerUI(o => o.DocumentTitle = "LARGA Dispatch API");
+
+app.UseAuthentication();
+app.UseAuthorization();
+app.UseRateLimiter();
 app.UseAntiforgery();
 
-app.MapStaticAssets();
+app.MapStaticAssets().AllowAnonymous();
+app.MapSiteLogin();
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 
-// API: Assign a driver to a trip
-app.MapPost("/api/trips/{tripId:int}/assign", async (
-    int tripId,
-    int driverId,
-    IDbContextFactory<AppDb> dbFactory,
-    DriverAvailabilityService availability) =>
-{
-    await using AppDb db = await dbFactory.CreateDbContextAsync();
-
-    try
-    {
-        await availability.AssignAsync(db, tripId, driverId);
-        return Results.Ok();
-    }
-    catch (TripNotFoundException)
-    {
-        return Results.Text("Trip not found.", statusCode: StatusCodes.Status404NotFound);
-    }
-    catch (DriverNotFoundException)
-    {
-        return Results.Text("Driver not found.", statusCode: StatusCodes.Status404NotFound);
-    }
-    catch (InvalidTripStatusException)
-    {
-        return Results.Text("Trip cannot be assigned in its current status.", statusCode: StatusCodes.Status409Conflict);
-    }
-    catch (DriverBusyException ex)
-    {
-        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
-    }
-});
-
-// API: Delete a driver
-app.MapDelete("/api/drivers/{driverId:int}", async (
-    int driverId,
-    IDbContextFactory<AppDb> dbFactory,
-    DriverAvailabilityService availability) =>
-{
-    await using AppDb db = await dbFactory.CreateDbContextAsync();
-
-    try
-    {
-        await availability.DeleteAsync(db, driverId);
-        return Results.Ok();
-    }
-    catch (DriverNotFoundException)
-    {
-        return Results.Text("Driver not found.", statusCode: StatusCodes.Status404NotFound);
-    }
-    catch (DriverBusyException ex)
-    {
-        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
-    }
-    catch (DriverHasTripHistoryException ex)
-    {
-        return Results.Text(ex.Message, statusCode: StatusCodes.Status409Conflict);
-    }
-});
-
-// Our own API: taxi model suggestions
-app.MapGet("/api/vehicles", (string? q) => VehicleCatalog.Search(q));
+// Our own REST API: every module of the system. Try it at /swagger.
+RouteGroupBuilder api = app.MapGroup("/api").AllowAnonymous().AddEndpointFilter(ApiSupport.RequireApiKey);
+api.MapDashboard();
+api.MapBooking();
+api.MapTrips();
+api.MapDrivers();
 
 app.Run();
 

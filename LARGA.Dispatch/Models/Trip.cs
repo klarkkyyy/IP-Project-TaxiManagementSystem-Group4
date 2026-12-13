@@ -1,5 +1,8 @@
+using System.Text.Json.Serialization;
+
 namespace LARGA.Dispatch.Models;
 
+[JsonConverter(typeof(JsonStringEnumConverter<TripStatus>))] // "Pending" in JSON, not 0
 public enum TripStatus { Pending, Assigned, Completed, Cancelled }
 
 /// <summary>One booking, from the moment the dispatcher creates it until it is completed.</summary>

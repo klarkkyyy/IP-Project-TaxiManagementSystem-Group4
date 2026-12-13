@@ -12,6 +12,11 @@ public static class FareCalculator
     private const decimal FlagDown = 45m;
     private const decimal PerKm = 13.5m;
     private const decimal PerMinute = 2m;
+    private const decimal Surcharge = 1.10m;
+
+    /// <summary>The surcharges multiply, so rain on a holiday is +21%, not +20%.</summary>
+    public static int SurchargePercent(bool isHoliday, bool isRaining) =>
+        (int)Math.Round(((isHoliday ? Surcharge : 1m) * (isRaining ? Surcharge : 1m) - 1m) * 100m);
 
     public static FareEstimate Calculate(double distanceKm, double durationMin, string? holidayName, bool isRaining)
     {
@@ -20,13 +25,13 @@ public static class FareCalculator
 
         if (holidayName is not null)
         {
-            fare *= 1.10m;
+            fare *= Surcharge;
             notes.Add($"+10% holiday ({holidayName})");
         }
 
         if (isRaining)
         {
-            fare *= 1.10m;
+            fare *= Surcharge;
             notes.Add("+10% rain");
         }
 

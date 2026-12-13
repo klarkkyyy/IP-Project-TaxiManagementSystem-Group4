@@ -1,7 +1,5 @@
 ﻿@page "/"
-@inject IDbContextFactory<AppDb> DbFactory
-@inject WeatherService Weather
-@inject HolidayService Holidays
+@inject DispatchApiClient Api
 @inject IJSRuntime JS
 
 <PageTitle>Dashboard</PageTitle>
@@ -9,29 +7,34 @@
 <h2 class="page-title">Dashboard</h2>
 <p class="page-sub">@PhTime.Now.ToString("dddd, MMMM d, yyyy")</p>
 
+@if (_error is not null)
+{
+    <div class="alert alert-danger">@_error</div>
+}
+
 <div class="row g-3 mb-4">
     <div class="col-6 col-lg-3">
         <div class="card stat-card"><div class="card-body">
             <div class="stat-icon"><Icon Name="route" /></div>
-            <div><div class="stat-value">@_tripsToday</div><div class="stat-label">Trips today</div></div>
+            <div><div class="stat-value">@_stats.TripsToday</div><div class="stat-label">Trips today</div></div>
         </div></div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card stat-card"><div class="card-body">
             <div class="stat-icon"><Icon Name="clock" /></div>
-            <div><div class="stat-value">@_pending</div><div class="stat-label">Waiting for driver</div></div>
+            <div><div class="stat-value">@_stats.WaitingForDriver</div><div class="stat-label">Waiting for driver</div></div>
         </div></div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card stat-card"><div class="card-body">
             <div class="stat-icon"><Icon Name="car" /></div>
-            <div><div class="stat-value">@_active</div><div class="stat-label">On the road</div></div>
+            <div><div class="stat-value">@_stats.OnTheRoad</div><div class="stat-label">On the road</div></div>
         </div></div>
     </div>
     <div class="col-6 col-lg-3">
         <div class="card stat-card"><div class="card-body">
             <div class="stat-icon"><Icon Name="wallet" /></div>
-            <div><div class="stat-value">₱@_revenueToday.ToString("N0")</div><div class="stat-label">Revenue today</div></div>
+            <div><div class="stat-value">₱@_stats.RevenueToday.ToString("N0")</div><div class="stat-label">Revenue today</div></div>
         </div></div>
     </div>
 </div>
@@ -40,7 +43,11 @@
     <div class="col-lg-4">
         <div class="card h-100"><div class="card-body d-flex flex-column">
             <h5 class="card-title">Conditions today</h5>
-            @if (!_loaded)
+            @if (_conditionsError is not null)
+            {
+                <p class="text-muted">@_conditionsError</p>
+            }
+            else if (_conditions is null)
             {
                 <p class="text-muted">Loading...</p>
             }
@@ -48,17 +55,17 @@
             {
                 <div class="cond-section">
                     <div class="cond-label"><Icon Name="cloud" /> Weather in Cebu <span class="cond-source">Open-Meteo</span></div>
-                    @if (_weather is null)
+                    @if (_conditions.Weather is null)
                     {
                         <div class="text-muted">Unavailable</div>
                     }
                     else
                     {
                         <div class="weather-now">
-                            <div class="weather-temp">@_weather.TemperatureC.ToString("0")°</div>
+                            <div class="weather-temp">@_conditions.Weather.TemperatureC.ToString("0")°</div>
                             <div>
-                                <div class="weather-condition">@_weather.Condition</div>
-                                <div class="text-muted small">Wind @_weather.WindKph.ToString("0") km/h</div>
+                                <div class="weather-condition">@_conditions.Weather.Condition</div>
+                                <div class="text-muted small">Wind @_conditions.Weather.WindKph.ToString("0") km/h</div>
                             </div>
                         </div>
                     }
@@ -66,24 +73,24 @@
 
                 <div class="cond-section">
                     <div class="cond-label"><Icon Name="calendar" /> Holiday <span class="cond-source">Nager.Date</span></div>
-                    <div class="fw-bold">@(_holiday ?? "Not a public holiday")</div>
-                    @if (_nextHoliday is not null)
+                    <div class="fw-bold">@(_conditions.Holiday ?? "Not a public holiday")</div>
+                    @if (_conditions.NextHoliday is not null)
                     {
-                        <div class="text-muted small">Next: @_nextHoliday.Name &middot; @_nextHoliday.Date.ToString("MMM d")</div>
+                        <div class="text-muted small">Next: @_conditions.NextHoliday.Name &middot; @_conditions.NextHoliday.Date.ToString("MMM d")</div>
                     }
                 </div>
 
-                <div class="surcharge-box mt-auto @(_surcharges.Count > 0 ? "active" : "")">
+                <div class="surcharge-box mt-auto @(_conditions.SurchargeReasons.Count > 0 ? "active" : "")">
                     <div class="cond-label mb-1"><Icon Name="wallet" /> Fare surcharge now</div>
-                    @if (_surcharges.Count == 0)
+                    @if (_conditions.SurchargeReasons.Count == 0)
                     {
                         <div class="surcharge-value">Normal rates</div>
                         <div class="small text-muted">Rain and holidays add 10% each.</div>
                     }
                     else
                     {
-                        <div class="surcharge-value">+@(_surcharges.Count * 10)%</div>
-                        <div class="small">@string.Join(" + ", _surcharges)</div>
+                        <div class="surcharge-value">+@_conditions.SurchargePercent%</div>
+                        <div class="small">@string.Join(" + ", _conditions.SurchargeReasons)</div>
                     }
                 </div>
             }
@@ -92,7 +99,7 @@
     <div class="col-lg-8">
         <div class="card h-100"><div class="card-body">
             <h5 class="card-title">Open bookings</h5>
-            @if (_openTrips.Count == 0)
+            @if (_stats.OpenBookings.Count == 0)
             {
                 <p class="text-muted">No open bookings. <a href="new-booking">Create one</a>.</p>
             }
@@ -105,51 +112,31 @@
 </div>
 
 @code {
-    private bool _loaded;
-    private int _tripsToday, _pending, _active;
-    private decimal _revenueToday;
-    private List<Trip> _openTrips = new();
-    private WeatherSnapshot? _weather;
-    private string? _holiday;
-    private UpcomingHoliday? _nextHoliday;
-    private List<string> _surcharges = new();
+    private DashboardStats _stats = new(0, 0, 0, 0, new());
+    private DashboardConditions? _conditions;
+    private string? _error, _conditionsError;
 
     protected override async Task OnInitializedAsync()
     {
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        List<Trip> trips = await db.Trips.ToListAsync();
-
-        DateTime today = PhTime.Now.Date;
-        List<Trip> todays = trips.Where(t => t.CreatedAt.Date == today).ToList();
-        _tripsToday = todays.Count;
-        _pending = trips.Count(t => t.Status == TripStatus.Pending);
-        _active = trips.Count(t => t.Status == TripStatus.Assigned);
-        // Revenue = fares of today's bookings that are completed. Trips have no completion
-        // time yet, so a trip booked yesterday and completed today is not counted.
-        _revenueToday = todays.Where(t => t.Status == TripStatus.Completed).Sum(t => t.Fare);
-        _openTrips = trips.Where(t => t.Status is TripStatus.Pending or TripStatus.Assigned).ToList();
+        ApiResult<DashboardStats> result = await Api.GetStatsAsync();
+        _error = result.Error;
+        _stats = result.Value ?? _stats;
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         if (!firstRender) return;
 
-        // External APIs are called after the first render so the page appears immediately.
-        _weather = await Weather.GetCurrentAsync();
-        _holiday = await Holidays.GetHolidayNameAsync(PhTime.Now);
-        _nextHoliday = await Holidays.GetNextHolidayAsync(PhTime.Now.Date);
-
-        // Same rules as the fare calculator on New Booking.
-        _surcharges = new();
-        if (_weather?.IsRaining == true) _surcharges.Add("rain");
-        if (_holiday is not null) _surcharges.Add("holiday");
-
-        _loaded = true;
+        // Weather and holidays come from outside services, so they load after the first render
+        // and the page appears immediately.
+        ApiResult<DashboardConditions> result = await Api.GetConditionsAsync();
+        _conditions = result.Value;
+        _conditionsError = result.Error;
         StateHasChanged();
 
-        if (_openTrips.Count > 0)
+        if (_stats.OpenBookings.Count > 0)
         {
-            var points = _openTrips.Select(t => new { lat = t.PickupLat, lng = t.PickupLng, label = $"{t.PassengerName}: {t.PickupAddress}" });
+            var points = _stats.OpenBookings.Select(b => new { lat = b.PickupLat, lng = b.PickupLng, label = $"{b.PassengerName}: {b.PickupAddress}" });
             await JS.InvokeVoidAsync("larga.drawMap", "dashboard-map", points);
         }
     }

@@ -1,0 +1,21 @@
+# Render reads this file to set up the site (https://render.com).
+# The free plan sleeps after 15 minutes without visitors, erases the database whenever it restarts,
+# and blocks the ports used to send email, so passenger emails are only written to the log there.
+services:
+  - type: web
+    name: larga-dispatch
+    runtime: docker
+    plan: free
+    region: singapore
+    healthCheckPath: /login
+    envVars:
+      - key: Site__Password # Render asks for it: the password for the web pages
+        sync: false
+      - key: Api__Key # Render makes one up: callers send it in the X-Api-Key header
+        generateValue: true
+      - key: ConnectionStrings__Dispatch
+        value: Data Source=/tmp/dispatch.db
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: ASPNETCORE_FORWARDEDHEADERS_ENABLED
+        value: "true"
