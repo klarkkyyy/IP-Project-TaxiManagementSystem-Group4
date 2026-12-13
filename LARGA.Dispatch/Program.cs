@@ -38,9 +38,10 @@ builder.Services.AddHttpClient<RoutingService>(c =>
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
 
+builder.Services.AddMemoryCache();
 builder.Services.AddHttpClient<WeatherService>(c =>
 {
-    c.BaseAddress = new Uri("https://api.open-meteo.com/");
+    c.Timeout = TimeSpan.FromSeconds(10); // then the backup weather service is tried
     c.DefaultRequestHeaders.UserAgent.ParseAdd(UserAgent);
 });
 
