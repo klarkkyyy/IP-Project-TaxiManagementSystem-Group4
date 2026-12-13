@@ -122,6 +122,29 @@ public sealed class ApiTests : IDisposable
         Assert.Equal(21, FareCalculator.SurchargePercent(isHoliday: true, isRaining: true));
     }
 
+    [Theory]
+    [InlineData("clearsky_night", "Clear", 0)]
+    [InlineData("lightrainshowers_day", "Rain showers", 10)]
+    [InlineData("heavyrainandthunder", "Thunderstorm", 10)]
+    public async Task BackupWeatherIsUsedWhenOpenMeteoFails(string symbol, string condition, int surcharge)
+    {
+        _app.Outside.OpenMeteoStatus = HttpStatusCode.TooManyRequests;
+        _app.Outside.BackupSymbol = symbol;
+
+        DashboardConditions conditions = (await _http.GetFromJsonAsync<DashboardConditions>("/api/dashboard/conditions"))!;
+
+        Assert.Equal(new WeatherSnapshot(27.8, condition, 18, "MET Norway"), conditions.Weather);
+        Assert.Equal(surcharge, conditions.SurchargePercent);
+    }
+
+    [Fact]
+    public async Task BookingStillWorksWithoutAnyWeather()
+    {
+        _app.Outside.OpenMeteoStatus = HttpStatusCode.TooManyRequests;
+        _app.Outside.BackupSymbol = null;
+        Assert.Equal(230m, (await Read<TripResult>(await Book())).Trip.Fare);
+    }
+
     [Fact]
     public async Task ApiKeyIsRequiredOnceSet()
     {
@@ -249,10 +272,12 @@ internal sealed class TestApp(params (string Key, string Value)[] settings) : We
 internal sealed class OutsideServices
 {
     public bool Raining { get; set; }
+    public HttpStatusCode OpenMeteoStatus { get; set; } = HttpStatusCode.OK;
+    public string? BackupSymbol { get; set; } // null: the backup weather service is down too
     public HttpStatusCode RouteStatus { get; set; } = HttpStatusCode.OK;
 }
 
-/// <summary>Stands in for Nominatim, OSRM, Open-Meteo and Nager.Date.</summary>
+/// <summary>Stands in for Nominatim, OSRM, Open-Meteo, MET Norway and Nager.Date.</summary>
 internal sealed class OutsideHandler(OutsideServices outside) : HttpMessageHandler
 {
     protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -262,7 +287,14 @@ internal sealed class OutsideHandler(OutsideServices outside) : HttpMessageHandl
             "nominatim.openstreetmap.org" => (HttpStatusCode.OK, """{"display_name":"Fake address"}"""),
             "router.project-osrm.org" => (outside.RouteStatus,
                 """{"routes":[{"distance":10000,"duration":1500,"geometry":{"coordinates":[[123.9,10.3],[123.95,10.33]]}}]}"""),
-            "api.open-meteo.com" => (HttpStatusCode.OK,
+            "api.met.no" => (outside.BackupSymbol is null ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.OK,
+                $$"""
+                {"properties":{"timeseries":[{"time":"{{DateTime.UtcNow.AddMinutes(-5):O}}","data":{
+                  "instant":{"details":{"air_temperature":27.8,"wind_speed":5} },
+                  "next_1_hours":{"summary":{"symbol_code":"{{outside.BackupSymbol}}"} } } },
+                {"time":"{{DateTime.UtcNow.AddHours(1):O}}","data":{"instant":{"details":{"air_temperature":99,"wind_speed":99} } } }]} }
+                """),
+            "api.open-meteo.com" => (outside.OpenMeteoStatus,
                 $$"""{"current":{"temperature_2m":29,"weather_code":{{(outside.Raining ? 61 : 0)}},"wind_speed_10m":10} }"""),
             "date.nager.at" => (HttpStatusCode.OK, "[]"),
             _ => throw new InvalidOperationException($"Unexpected call to {request.RequestUri}")

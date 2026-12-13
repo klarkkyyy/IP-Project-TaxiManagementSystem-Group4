@@ -45,6 +45,6 @@ public static class DashboardEndpoints
             return new DashboardConditions(
                 current, holiday, next, FareCalculator.SurchargePercent(holiday is not null, raining), reasons);
         })
-        .WithSummary("Weather, holidays and the fare surcharge right now (Open-Meteo and Nager.Date)");
+        .WithSummary("Weather, holidays and the fare surcharge right now (Open-Meteo or MET Norway, and Nager.Date)");
     }
 }

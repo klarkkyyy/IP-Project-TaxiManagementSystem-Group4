@@ -54,7 +54,7 @@
             else
             {
                 <div class="cond-section">
-                    <div class="cond-label"><Icon Name="cloud" /> Weather in Cebu <span class="cond-source">Open-Meteo</span></div>
+                    <div class="cond-label"><Icon Name="cloud" /> Weather in Cebu <span class="cond-source">@(_conditions.Weather?.Source ?? "Open-Meteo")</span></div>
                     @if (_conditions.Weather is null)
                     {
                         <div class="text-muted">Unavailable</div>
