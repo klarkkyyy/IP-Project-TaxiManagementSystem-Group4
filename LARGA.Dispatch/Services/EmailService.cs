@@ -42,8 +42,15 @@ public class EmailService(IConfiguration config, ILogger<EmailService> logger)
                 email.Html, System.Text.Encoding.UTF8, "text/html"));
             message.BodyEncoding = System.Text.Encoding.UTF8;
             message.SubjectEncoding = System.Text.Encoding.UTF8;
-            await client.SendMailAsync(message);
+            // Some hosts block the SMTP port, which would otherwise leave the booking waiting for minutes.
+            using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(20));
+            await client.SendMailAsync(message, timeout.Token);
             return $"Email sent to {to}.";
+        }
+        catch (OperationCanceledException)
+        {
+            logger.LogWarning("Email to {To} timed out", to);
+            return $"Email to {to} failed: the mail server did not respond.";
         }
         catch (Exception ex)
         {

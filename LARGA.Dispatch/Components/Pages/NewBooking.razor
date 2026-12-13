@@ -1,11 +1,6 @@
 @page "/new-booking"
 @implements IDisposable
-@inject IDbContextFactory<AppDb> DbFactory
-@inject GeocodingService Geocoding
-@inject RoutingService Routing
-@inject WeatherService Weather
-@inject HolidayService Holidays
-@inject EmailService Email
+@inject DispatchApiClient Api
 @inject IJSRuntime JS
 
 <PageTitle>New Booking</PageTitle>
@@ -69,20 +64,20 @@
             </div>
         }
 
-        @if (_draft is not null)
+        @if (_quote is not null)
         {
             <div class="card mt-3"><div class="card-body">
                 <h5 class="card-title">Estimate</h5>
                 <p class="mb-1">
-                    <Icon Name="route" /> @_draft.DistanceKm km
-                    &nbsp; <Icon Name="clock" /> about @_draft.DurationMin min
+                    <Icon Name="route" /> @_quote.DistanceKm km
+                    &nbsp; <Icon Name="clock" /> about @_quote.DurationMin min
                 </p>
-                <p class="display-6 mb-1">₱@_draft.Fare.ToString("N0")</p>
-                @if (_draft.FareNote != "")
+                <p class="display-6 mb-1">₱@_quote.Fare.ToString("N0")</p>
+                @if (_quote.FareNote != "")
                 {
-                    <p class="text-muted mb-3">@_draft.FareNote</p>
+                    <p class="text-muted mb-3">@_quote.FareNote</p>
                 }
-                <button class="btn btn-primary" @onclick="ConfirmAsync" disabled="@_busy">Confirm booking</button>
+                <button class="btn btn-primary" @onclick="ConfirmAsync" disabled="@_busy">@(_busy ? "Saving and sending the email..." : "Confirm booking")</button>
             </div></div>
         }
     </div>
@@ -100,8 +95,8 @@
     private GeoResult? _pickup, _dropoff;
     private string? _error, _emailStatus;
     private bool _busy;
-    private Trip? _draft, _saved;
-    private RouteResult? _route; // OSRM road route between the current pins
+    private FareQuote? _quote;
+    private Trip? _saved;
     private DotNetObjectReference<NewBooking>? _self;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -118,14 +113,15 @@
     public async Task OnMapClicked(double lat, double lng)
     {
         _error = null;
-        _draft = null; // pins changed, so the old estimate no longer applies
+        _quote = null; // pins changed, so the old estimate no longer applies
         _saved = null;
 
         string kind = _mode;
         await JS.InvokeVoidAsync("larga.setPin", MapId, kind, lat, lng);
 
         // Nominatim reverse geocoding: pin coordinates to address.
-        GeoResult point = new(lat, lng, await Geocoding.ReverseAsync(lat, lng));
+        GeoResult point = new(lat, lng, (await Api.GetAddressAsync(lat, lng)).Value?.DisplayName
+            ?? FormattableString.Invariant($"{lat:0.00000}, {lng:0.00000}"));
         if (kind == "pickup")
         {
             _pickup = point;
@@ -136,7 +132,6 @@
             _dropoff = point;
         }
 
-        _route = null; // a pin moved, so the old route no longer applies
         StateHasChanged();
 
         if (_pickup is not null && _dropoff is not null)
@@ -148,21 +143,16 @@
     // OSRM routing: get the fastest road route between the pins and draw it on the map.
     private async Task ShowRouteAsync()
     {
-        try
+        GeoResult from = _pickup!, to = _dropoff!;
+        ApiResult<RouteResult> result = await Api.GetRouteAsync(from, to);
+
+        // A pin can move while the route is loading; then this route is out of date.
+        if (from != _pickup || to != _dropoff) return;
+
+        _error = result.Error;
+        if (result.Value is not null)
         {
-            _route = await Routing.GetRouteAsync(_pickup!, _dropoff!);
-            if (_route is null)
-            {
-                _error = "No driving route found between those two pins.";
-            }
-            else
-            {
-                await JS.InvokeVoidAsync("larga.drawRoute", MapId, _route.Path);
-            }
-        }
-        catch (Exception ex)
-        {
-            _error = $"Could not get the route: {ex.Message}";
+            await JS.InvokeVoidAsync("larga.drawRoute", MapId, result.Value.Path);
         }
         StateHasChanged();
     }
@@ -176,24 +166,19 @@
     {
         if (string.IsNullOrWhiteSpace(_search)) return;
 
-        _error = null;
-        try
+        ApiResult<GeoResult> result = await Api.FindPlaceAsync(_search);
+        _error = result.Error;
+        if (result.Value is not null)
         {
-            GeoResult? place = await Geocoding.FindAsync(_search);
-            if (place is null) { _error = "No place found with that name."; return; }
-            await JS.InvokeVoidAsync("larga.flyTo", MapId, place.Lat, place.Lng);
-        }
-        catch (Exception ex)
-        {
-            _error = $"Search failed: {ex.Message}";
+            await JS.InvokeVoidAsync("larga.flyTo", MapId, result.Value.Lat, result.Value.Lng);
         }
     }
 
-    // Chain of integrations: pins -> Routing -> Weather + Holidays -> FareCalculator
+    // The API works out the fare: route -> weather and holidays -> price (see BookingService).
     private async Task EstimateAsync()
     {
-        _error = null;
         _saved = null;
+        _quote = null;
 
         if (string.IsNullOrWhiteSpace(_name))
         {
@@ -202,67 +187,34 @@
         }
 
         _busy = true;
-        try
-        {
-            // Reuse the route already drawn on the map; fetch it only if that call failed.
-            RouteResult? route = _route ?? await Routing.GetRouteAsync(_pickup!, _dropoff!);
-            if (route is null) { _error = "No driving route found between those two pins."; return; }
-            if (_route is null)
-            {
-                _route = route;
-                await JS.InvokeVoidAsync("larga.drawRoute", MapId, route.Path);
-            }
+        GeoResult from = _pickup!, to = _dropoff!;
+        ApiResult<FareQuote> result = await Api.EstimateFareAsync(new FareRequest(ToPoint(from), ToPoint(to)));
+        _busy = false;
 
-            WeatherSnapshot? weather = await Weather.GetCurrentAsync();
-            string? holiday = await Holidays.GetHolidayNameAsync(PhTime.Now);
-            bool raining = weather?.IsRaining == true;
-
-            FareEstimate fare = FareCalculator.Calculate(route.DistanceKm, route.DurationMin, holiday, raining);
-
-            _draft = new Trip
-            {
-                PassengerName = _name.Trim(),
-                PassengerEmail = _email.Trim(),
-                PickupAddress = _pickup!.DisplayName, PickupLat = _pickup.Lat, PickupLng = _pickup.Lng,
-                DropoffAddress = _dropoff!.DisplayName, DropoffLat = _dropoff.Lat, DropoffLng = _dropoff.Lng,
-                DistanceKm = route.DistanceKm, DurationMin = route.DurationMin,
-                Fare = fare.Total, FareNote = fare.Note
-            };
-        }
-        catch (Exception ex)
-        {
-            _error = $"Could not reach a service: {ex.Message}";
-        }
-        finally
-        {
-            _busy = false;
-        }
+        if (from != _pickup || to != _dropoff) return; // a pin moved in the meantime
+        _error = result.Error;
+        _quote = result.Value;
     }
 
     private async Task ConfirmAsync()
     {
-        if (_draft is null) return;
+        if (_quote is null || _busy) return;
+
         _busy = true;
-
-        await using AppDb db = await DbFactory.CreateDbContextAsync();
-        db.Trips.Add(_draft);
-        await db.SaveChangesAsync();
-        _saved = _draft;
-
-        if (string.IsNullOrWhiteSpace(_saved.PassengerEmail))
-        {
-            _emailStatus = "No passenger email entered, so no confirmation was sent.";
-        }
-        else
-        {
-            // Shown while the email is being sent (the page re-renders during the await).
-            _emailStatus = $"Sending confirmation email to {_saved.PassengerEmail}...";
-            _emailStatus = await Email.SendAsync(_saved.PassengerEmail, EmailTemplates.BookingReceived(_saved));
-        }
-
-        _draft = null;
+        ApiResult<TripResult> result = await Api.CreateTripAsync(new BookingRequest(
+            _name, _email, ToPoint(_pickup!), ToPoint(_dropoff!), _quote.Fare));
         _busy = false;
+
+        _error = result.Error;
+        if (result.Value is not null)
+        {
+            _saved = result.Value.Trip;
+            _emailStatus = result.Value.EmailStatus;
+            _quote = null;
+        }
     }
+
+    private static PointRequest ToPoint(GeoResult place) => new(place.Lat, place.Lng, place.DisplayName);
 
     public void Dispose() => _self?.Dispose();
 }

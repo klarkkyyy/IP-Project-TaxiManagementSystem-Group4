@@ -18,7 +18,15 @@ public class RoutingService(HttpClient http)
     {
         // OSRM expects longitude first, then latitude.
         string url = Invariant($"route/v1/driving/{from.Lng},{from.Lat};{to.Lng},{to.Lat}?overview=full&geometries=geojson");
-        OsrmResponse? res = await http.GetFromJsonAsync<OsrmResponse>(url);
+        OsrmResponse? res;
+        try
+        {
+            res = await http.GetFromJsonAsync<OsrmResponse>(url);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.BadRequest)
+        {
+            return null; // OSRM answers 400 "NoRoute" when no road connects the two points
+        }
         OsrmRoute? route = res?.Routes?.FirstOrDefault();
         if (route is null) return null;
 

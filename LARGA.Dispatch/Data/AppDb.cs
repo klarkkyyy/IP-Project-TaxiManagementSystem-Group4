@@ -12,6 +12,15 @@ public class AppDb(DbContextOptions<AppDb> options) : DbContext(options)
     public static void Initialize(IDbContextFactory<AppDb> factory)
     {
         using AppDb db = factory.CreateDbContext();
+
+        // Start from an empty file. Otherwise EF Core creates the database in WAL mode, which SQLite
+        // does not support on network storage such as Azure App Service's /home folder.
+        string file = Path.GetFullPath(db.Database.GetDbConnection().DataSource);
+        if (!File.Exists(file))
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.Create(file).Dispose();
+        }
         db.Database.EnsureCreated();
 
         if (!db.Drivers.Any())

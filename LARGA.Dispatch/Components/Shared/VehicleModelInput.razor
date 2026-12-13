@@ -1,5 +1,4 @@
-@inject IHttpClientFactory HttpFactory
-@inject NavigationManager Nav
+@inject DispatchApiClient Api
 
 <input class="form-control" list="vehicle-models" autocomplete="off"
        placeholder="e.g. Toyota Vios"
@@ -23,25 +22,14 @@
         var text = e.Value?.ToString() ?? "";
         await ValueChanged.InvokeAsync(text);
 
-        try
-        {
-            // Calls our own API (the /api/vehicles endpoint in Program.cs)
-            var url = Nav.ToAbsoluteUri($"api/vehicles?q={Uri.EscapeDataString(text)}");
-            var client = HttpFactory.CreateClient();
-            var results = await client.GetFromJsonAsync<string[]>(url) ?? [];
+        // Suggestions are optional, so a failed call just leaves the list empty.
+        var result = await Api.SuggestVehiclesAsync(text);
 
-            // When typing fast, an older request can finish after a newer one.
-            // Only keep the results that match what is in the box now.
-            if (text == (Value ?? ""))
-            {
-                _suggestions = results;
-            }
-        }
-        catch (Exception ex)
+        // When typing fast, an older request can finish after a newer one.
+        // Only keep the results that match what is in the box now.
+        if (text == (Value ?? ""))
         {
-            // Suggestions are optional, so a failed call must not crash the page.
-            System.Diagnostics.Debug.WriteLine($"Vehicle suggestions failed: {ex.Message}");
-            _suggestions = [];
+            _suggestions = result.Value ?? [];
         }
     }
 }
